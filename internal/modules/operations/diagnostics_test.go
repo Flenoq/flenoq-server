@@ -194,9 +194,9 @@ func TestDiagnosticsPostgres(t *testing.T) {
 		}
 	}
 	rec = call(tenant, workspace, "type=all", func(p string) bool { return p == "webhooks:read" })
-	page.Items=nil
-	if rec.Code!=200 || json.Unmarshal(rec.Body.Bytes(), &page)!=nil || len(page.Items)!=1 || page.Items[0].Type!="outgoing" {
-		t.Fatalf("outgoing-only scope: %d %s",rec.Code,rec.Body)
+	page.Items = nil
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &page) != nil || len(page.Items) != 1 || page.Items[0].Type != "outgoing" {
+		t.Fatalf("outgoing-only scope: %d %s", rec.Code, rec.Body)
 	}
 	for _, tc := range []struct {
 		tenant, ws, filter string
