@@ -27,7 +27,7 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_PASSWORD: disposable-ci-only
         ports:
           - 5432:5432
         options: >-
@@ -48,6 +48,6 @@ jobs:
         working-directory: mjml-compiler
       - name: Run integration tests on disposable PostgreSQL
         env:
-          TEST_DATABASE_URL: postgres://postgres@localhost:5432/postgres?sslmode=disable
+          TEST_DATABASE_URL: postgres://postgres:disposable-ci-only@localhost:5432/postgres?sslmode=disable
           TEST_MCP_RESTRICTED: "1"
         run: go test -count=1 -p 1 ./...
