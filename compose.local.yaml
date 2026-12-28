@@ -1,0 +1,18 @@
+# Optional development mode without an OIDC provider.
+services:
+  keycloak:
+    profiles: ["oidc"]
+  api:
+    environment:
+      FLENOQ_OIDC_ISSUER: ""
+      FLENOQ_OIDC_CLIENT_ID: ""
+      FLENOQ_OIDC_REDIRECT: ""
+    depends_on: !override
+      grants: {condition: service_completed_successfully}
+  proxy:
+    depends_on: !override
+      - dashboard
+    volumes: !override
+      - ./ops/dev/Caddyfile.local:/etc/caddy/Caddyfile:ro
+      - ./.dev/certs/proxy.crt:/certs/proxy.crt:ro
+      - ./.dev/certs/proxy.key:/certs/proxy.key:ro

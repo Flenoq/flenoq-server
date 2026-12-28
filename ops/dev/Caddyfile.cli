@@ -1,0 +1,7 @@
+{
+  auto_https off
+}
+https://flenoq.localhost:8443 {
+  tls /certs/proxy.crt /certs/proxy.key
+  reverse_proxy api:8080
+}

@@ -1,0 +1,24 @@
+# Local installation with no dashboard or identity provider.
+services:
+  dashboard:
+    profiles: ["ui"]
+  keycloak:
+    profiles: ["oidc"]
+  postgres:
+    ports: !reset []
+  mailpit:
+    ports: !reset []
+  api:
+    environment:
+      FLENOQ_OIDC_ISSUER: ""
+      FLENOQ_OIDC_CLIENT_ID: ""
+      FLENOQ_OIDC_REDIRECT: ""
+    depends_on: !override
+      grants: {condition: service_completed_successfully}
+  proxy:
+    depends_on: !override
+      api: {condition: service_started}
+    volumes: !override
+      - ./ops/dev/Caddyfile.cli:/etc/caddy/Caddyfile:ro
+      - ./.dev/certs/proxy.crt:/certs/proxy.crt:ro
+      - ./.dev/certs/proxy.key:/certs/proxy.key:ro

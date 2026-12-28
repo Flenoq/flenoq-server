@@ -1,0 +1,11 @@
+{
+  auto_https off
+}
+https://flenoq.localhost:8443 {
+  tls /certs/proxy.crt /certs/proxy.key
+  reverse_proxy dashboard:3000
+}
+https://auth.flenoq.localhost:8443 {
+  tls /certs/proxy.crt /certs/proxy.key
+  reverse_proxy keycloak:8080
+}

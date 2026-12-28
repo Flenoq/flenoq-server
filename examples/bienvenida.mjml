@@ -1,0 +1,11 @@
+<mjml>
+  <mj-head><mj-title>Bienvenida</mj-title></mj-head>
+  <mj-body>
+    <mj-section>
+      <mj-column>
+        <mj-text font-size="24px">Hola {{.Name}}</mj-text>
+        <mj-text>Tu cuenta está preparada.</mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

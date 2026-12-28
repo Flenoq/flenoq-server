@@ -1,0 +1,18 @@
+# Isolated first-install environment. Use with compose.local.yaml and a
+# separate Compose project; never attach the existing development volume.
+services:
+  postgres:
+    ports: !reset []
+  mailpit:
+    ports: !override
+      - "127.0.0.1:8025:8025"
+  api:
+    environment:
+      FLENOQ_PUBLIC_URL: https://flenoq.localhost:8443
+  proxy:
+    ports: !override
+      - "127.0.0.1:8443:8443"
+    volumes: !override
+      - ./ops/dev/Caddyfile.local:/etc/caddy/Caddyfile:ro
+      - ./.dev/certs/proxy.crt:/certs/proxy.crt:ro
+      - ./.dev/certs/proxy.key:/certs/proxy.key:ro

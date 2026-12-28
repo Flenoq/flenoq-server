@@ -1,0 +1,15 @@
+{
+  "name": "flenoq-mjml-compiler",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "domhandler": "5.0.3",
+    "domutils": "4.1.2",
+    "html-to-text": "10.0.1",
+    "mjml": "5.4.1"
+  },
+  "overrides": {
+    "domutils": "4.1.2",
+    "parse5": "8.1.1"
+  }
+}

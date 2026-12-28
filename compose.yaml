@@ -1,0 +1,143 @@
+name: flenoq-dev
+
+x-server: &server
+  image: flenoq-dev-server:local
+  build: .
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DEV_POSTGRES_PASSWORD:?Run ops/dev/up.sh}
+      DEV_MIGRATOR_PASSWORD: ${DEV_MIGRATOR_PASSWORD}
+      DEV_API_PASSWORD: ${DEV_API_PASSWORD}
+      DEV_WORKER_PASSWORD: ${DEV_WORKER_PASSWORD}
+      DEV_OPERATOR_PASSWORD: ${DEV_OPERATOR_PASSWORD}
+      DEV_PROVISIONER_PASSWORD: ${DEV_PROVISIONER_PASSWORD}
+      DEV_KEYCLOAK_DB_PASSWORD: ${DEV_KEYCLOAK_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./ops/dev/init-postgres.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    <<: *server
+    restart: "no"
+    command: ["migrate-system"]
+    environment:
+      FLENOQ_MIGRATION_DSN: postgres://flenoq_migrator:${DEV_MIGRATOR_PASSWORD}@postgres:5432/flenoq_system?sslmode=disable
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  grants:
+    image: postgres:17-alpine
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${DEV_POSTGRES_PASSWORD}
+      PGDATABASE: flenoq_system
+    volumes:
+      - ./ops/system-grants.sql:/ops/system-grants.sql:ro
+    command: ["psql", "-v", "ON_ERROR_STOP=1", "-v", "api_role=flenoq_api", "-v", "worker_role=flenoq_worker", "-v", "operator_role=flenoq_operator", "-f", "/ops/system-grants.sql"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm", "--hostname=https://auth.flenoq.localhost:8443", "--proxy-headers=xforwarded"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/flenoq_keycloak
+      KC_DB_USERNAME: flenoq_keycloak
+      KC_DB_PASSWORD: ${DEV_KEYCLOAK_DB_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: dev-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${DEV_KEYCLOAK_ADMIN_PASSWORD}
+    volumes:
+      - ./.dev/flenoq-realm.json:/opt/keycloak/data/import/flenoq-realm.json:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  mailpit:
+    image: axllent/mailpit:v1.26.2
+    environment:
+      MP_SMTP_TLS_CERT: /certs/smtp.crt
+      MP_SMTP_TLS_KEY: /certs/smtp.key
+      MP_SMTP_REQUIRE_STARTTLS: "true"
+    ports:
+      - "127.0.0.1:8025:8025"
+    volumes:
+      - ./.dev/certs/smtp.crt:/certs/smtp.crt:ro
+      - ./.dev/certs/smtp.key:/certs/smtp.key:ro
+
+  api:
+    <<: *server
+    environment:
+      FLENOQ_SYSTEM_DSN: postgres://flenoq_api:${DEV_API_PASSWORD}@postgres:5432/flenoq_system?sslmode=disable
+      FLENOQ_PUBLIC_URL: https://flenoq.localhost:8443
+      FLENOQ_OIDC_ISSUER: https://auth.flenoq.localhost:8443/realms/flenoq
+      FLENOQ_OIDC_CLIENT_ID: flenoq-dev
+      FLENOQ_OIDC_REDIRECT: https://flenoq.localhost:8443/auth/callback
+      FLENOQ_ENCRYPTION_KEY: ${DEV_ENCRYPTION_KEY}
+      FLENOQ_ALLOW_TENANT_CREATE: "true"
+      SSL_CERT_FILE: /certs/ca.crt
+    volumes:
+      - ./.dev/certs/ca.crt:/certs/ca.crt:ro
+    depends_on:
+      grants: {condition: service_completed_successfully}
+      keycloak: {condition: service_started}
+    restart: on-failure
+
+  worker:
+    <<: *server
+    environment:
+      FLENOQ_MODE: worker
+      FLENOQ_SYSTEM_DSN: postgres://flenoq_worker:${DEV_WORKER_PASSWORD}@postgres:5432/flenoq_system?sslmode=disable
+      FLENOQ_PROVISIONER_DSN: postgres://flenoq_provisioner:${DEV_PROVISIONER_PASSWORD}@postgres:5432/postgres?sslmode=disable
+      FLENOQ_ENCRYPTION_KEY: ${DEV_ENCRYPTION_KEY}
+      FLENOQ_PUBLIC_URL: https://flenoq.localhost:8443
+      SSL_CERT_FILE: /certs/ca.crt
+    volumes:
+      - ./.dev/certs/ca.crt:/certs/ca.crt:ro
+    depends_on:
+      grants: {condition: service_completed_successfully}
+      mailpit: {condition: service_started}
+
+  dashboard:
+    image: flenoq-dev-dashboard:local
+    build:
+      context: ../flenoq-dashboard
+    restart: unless-stopped
+    environment:
+      FLENOQ_INTERNAL_URL: http://api:8080
+      PORT: 3000
+    depends_on:
+      api: {condition: service_started}
+
+  proxy:
+    image: caddy:2.10.2-alpine
+    ports:
+      - "127.0.0.1:8443:8443"
+    volumes:
+      - ./ops/dev/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./.dev/certs/proxy.crt:/certs/proxy.crt:ro
+      - ./.dev/certs/proxy.key:/certs/proxy.key:ro
+    networks:
+      default:
+        aliases:
+          - auth.flenoq.localhost
+          - flenoq.localhost
+    depends_on:
+      - keycloak
+      - dashboard
+
+volumes:
+  postgres-data:
